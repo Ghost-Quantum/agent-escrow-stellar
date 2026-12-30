@@ -13,6 +13,28 @@ x402 facilitator, not instead of one.
 **Status: live on Stellar testnet, verified 30 Dec 2026. Not mainnet, not
 audited, no custody of real funds.**
 
+## Judge path (60 seconds)
+
+1. Contract on explorer: https://stellar.expert/explorer/testnet/contract/CCXPJPYRA7TKWUMXCWYKMWGFAY4P7T2BM5VJTLUYGSQV456JMCEXKJVA
+2. Two settled escrows, both paths: `inv-orbit-001` Released with evidence
+   hash, `inv-orbit-002` Refunded by arbiter (tx table below).
+3. Reproduce: `cargo test` (6/6) or `bash scripts/demo.sh` (fresh deploy +
+   escrow → release on testnet, throwaway friendbot accounts).
+
+## Why this is not another policy vault
+
+Most agent-payment builds cap *how much* an agent may spend. This contract
+answers the other half: *was the work delivered?*
+
+| Layer | Question it settles | Mechanism |
+|---|---|---|
+| x402 / MPP | Can the agent pay per request? | HTTP 402 payment |
+| Policy vaults | How much may the agent spend? | Caps, allowlists, expiry |
+| **This escrow** | **Was delivery proven before money moved?** | **Invoice escrow, evidence-hash-bound release, arbiter refund** |
+
+Spending caps do not help when a seller agent takes payment and never
+delivers. Escrow with recorded delivery evidence does.
+
 ## Who it is for
 
 - **Agent marketplaces** selling services agent-to-agent (data, compute,
