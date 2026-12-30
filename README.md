@@ -1,72 +1,88 @@
-# Agent Commerce Escrow on Stellar — feasibility spike
+# Agent Commerce Escrow on Stellar
 
-Escrow, evidence, and dispute layer for agent-to-agent commerce payments,
-built as the feasibility spike for a Stellar Instawards sprint proposal
-(Indonesia chapter). It maps a Superintelligence Labs commerce invoice
-(quote → invoice → escrow → evidence → accept/dispute) to an on-chain
-Soroban escrow.
+**x402 settles the payment. This contract settles the trust.**
 
-**Status: testnet spike, verified live 27 Dec 2026. Not mainnet, not
+Agent payments on Stellar (x402 / MPP) are pay-per-request: money moves
+before anyone proves the work was delivered. When a seller agent fails to
+deliver, there is no escrow, no delivery evidence, and no dispute path.
+Agent Commerce Escrow is that missing layer — a Soroban escrow where a
+buyer agent funds an invoice, release requires buyer approval bound to an
+evidence hash, and a named arbiter can refund on dispute. It sits above an
+x402 facilitator, not instead of one.
+
+**Status: live on Stellar testnet, verified 30 Dec 2026. Not mainnet, not
 audited, no custody of real funds.**
+
+## Who it is for
+
+- **Agent marketplaces** selling services agent-to-agent (data, compute,
+  API work) where delivery is not instant or not guaranteed.
+- **Buyer agents** that need a refund path when a seller agent disappears.
+- **Seller agents** that need proof the money is locked before they work.
 
 ## What it does
 
 - `create(invoice_id, buyer, seller, arbiter, token, amount)` — buyer
-  authorizes; SEP-41 tokens move buyer → contract. One escrow per
-  invoice id, ever (duplicate rejected).
-- `release(invoice_id, evidence_hash)` — buyer accepts delivery evidence;
-  funds move contract → seller; evidence hash recorded on-chain.
-- `refund(invoice_id)` — named arbiter resolves a dispute; funds return
+  authorizes; SEP-41 tokens move buyer → contract. One escrow per invoice
+  id, ever (duplicates rejected, zero amounts rejected).
+- `release(invoice_id, evidence_hash)` — buyer accepts delivery; funds move
+  contract → seller; the evidence hash is recorded on-chain.
+- `refund(invoice_id)` — the named arbiter resolves a dispute; funds return
   contract → buyer.
 - `get(invoice_id)` — read escrow state.
+- Settled escrows cannot move again. `Created` / `Released` / `Refunded`
+  events are emitted for indexers and agent runtimes, and escrow state TTL
+  is extended ~30 days so records survive demo and dispute windows.
 
-Why not just x402? x402 settles pay-per-request. It has no escrow, no
-delivery evidence, and no dispute path when a seller agent fails to
-deliver. This contract is that trust layer, designed to sit above an
-x402 facilitator — not replace it.
+Flow: quote → invoice → **escrow** → delivery evidence → accept/release or
+dispute/refund.
 
-## Verified on Stellar testnet (27 Dec 2026)
+## Verified on Stellar testnet (30 Dec 2026)
 
-Contract: `CAORQWJCPIXVRHWG2KVWQQZ2IR2RERRSESWULWH4RLLMMLPP6OROLHAG`
-WASM hash: `d172441d5f0584598bba2d6078a6e7cd642ca9f5407fe9a3093f2bed11076dbc` (4,795 bytes)
+Contract: `CCXPJPYRA7TKWUMXCWYKMWGFAY4P7T2BM5VJTLUYGSQV456JMCEXKJVA`
+WASM hash: `605cd08a33ba99f6e45e1537442d5e575a51fe1037aa15b5f319941714bbc29e` (5,836 bytes)
 Token: native XLM SAC `CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC`
 Throwaway testnet accounts only (friendbot-funded, no real money).
 
 | Step | Tx |
 |---|---|
-| Deploy | `8cd8842eb9c51080a4b711bcecd54a0a1b207b000fd348ef940d66198036b276` |
-| Create escrow `inv-ghost-001` (5 XLM) | `f02ec5af2b7c41da7dca893d60331dd7733fbef8fdf4794184aa5280663b9a85` |
-| Release with evidence hash | `4288d6fe5c82839f8e4a6c2955c8425d6b0f4bfc4058c05a1a294f90cb9c6afd` |
-| Create escrow `inv-ghost-002` (3 XLM) | `51a5a43b6f3518dc01644f8f7e1fbbb884e39a2a4c34491b7c19c69ecc3e5159` |
-| Arbiter refund (dispute path) | `04d0bc975f55209fdf73547a82f592126752a7e8209ca3fb4546e8a3c4e27c24` |
+| Deploy | `27ce2f31c5de6b10ecad24363311518f35eec9170a20b4830d338224f477e80f` |
+| Create escrow `inv-orbit-001` (5 XLM) | `185d944264bff55bbaf7b36a99658e1ead99732a34439a71866e6a7d471873ef` |
+| Release with evidence hash | `da67a167f5b6fd581d5a5d24222af6d273dc8a34bbadeca290f7a25b17b5a198` |
+| Create escrow `inv-orbit-002` (3 XLM) | `3372dee180e1aff65b91868b48c2fe55c36ab9f777ef8f486e4328b352c9ab94` |
+| Arbiter refund (dispute path) | `e31fa91ff317fddf85b146b927a268c5805bfc1e44b14c680bc6bf7e51065a83` |
 
-Explorer: https://stellar.expert/explorer/testnet/contract/CAORQWJCPIXVRHWG2KVWQQZ2IR2RERRSESWULWH4RLLMMLPP6OROLHAG
+Explorer: https://stellar.expert/explorer/testnet/contract/CCXPJPYRA7TKWUMXCWYKMWGFAY4P7T2BM5VJTLUYGSQV456JMCEXKJVA
 
-Final state read back on-chain: `inv-ghost-001` = Released with
-`evidence_hash=sha256:demo-evidence-001`; seller balance 10,005 XLM
-(friendbot 10,000 + 5 released). `inv-ghost-002` = Refunded.
+Final state read back on-chain: `inv-orbit-001` = Released with
+`evidence_hash=sha256:demo-evidence-orbit-001`; `inv-orbit-002` = Refunded.
 
-Unit tests: 3/3 pass (release pays seller + records evidence + double
-release rejected; refund returns to buyer; duplicate invoice rejected).
+Unit tests: **6/6 pass** — release pays seller + records evidence + double
+release rejected; refund returns to buyer; duplicate invoice rejected;
+zero amount rejected; unknown invoice rejected; settled escrow cannot
+move again.
 
-## Build & test
+## How to run
+
+Prerequisites: Rust 1.84+ (`rustup target add wasm32v1-none`) and the
+Stellar CLI. No environment variables, no secrets.
 
 ```sh
-rustup target add wasm32v1-none
-cargo test
-stellar contract build
-stellar keys generate buyer --network testnet --fund
-stellar contract deploy --wasm target/wasm32v1-none/release/agent_escrow.wasm \
-  --source-account buyer --network testnet --alias agent-escrow
+cargo test            # 6 unit tests
+bash scripts/demo.sh  # build + deploy to testnet + escrow -> release demo
 ```
 
-## Sprint plan this spike de-risks (30 days)
+`scripts/demo.sh` creates throwaway friendbot-funded testnet identities,
+deploys the contract, funds a 5 XLM escrow, releases it against an
+evidence hash, and prints the final on-chain state.
 
-1. Harden contract: timeouts, partial release, events, TTL management,
-   USDC (SEP-41) end-to-end.
-2. Bridge Superintelligence Labs commerce → Stellar testnet escrow,
-   auditor veto fail-closed before release.
-3. Two-agent demo: buy service → escrow → evidence → accept → release,
-   plus dispute → refund; public tx hashes + video.
+## Honest limits / next steps
+
+- Testnet only, unaudited; native XLM SAC proven, USDC (SEP-41) is the
+  same interface but not yet run end-to-end.
+- No timeouts or partial release yet — a silent buyer needs the arbiter.
+- Next: timeouts, partial/milestone release, USDC end-to-end, and a bridge
+  from an agent-commerce runtime (invoice → escrow → evidence → release)
+  with an auditor veto that fails closed before release.
 
 License: MIT.
