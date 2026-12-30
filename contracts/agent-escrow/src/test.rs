@@ -51,3 +51,29 @@ fn duplicate_invoice_rejected() {
     client.create(&inv, &buyer, &seller, &arbiter, &token_addr, &100);
     assert!(client.try_create(&inv, &buyer, &seller, &arbiter, &token_addr, &100).is_err());
 }
+
+#[test]
+fn zero_amount_rejected() {
+    let (env, client, buyer, seller, arbiter, token_addr, _t) = setup!();
+    let inv = String::from_str(&env, "inv-zero");
+    assert!(client.try_create(&inv, &buyer, &seller, &arbiter, &token_addr, &0).is_err());
+}
+
+#[test]
+fn unknown_invoice_rejected() {
+    let (env, client, _b, _s, _a, _t, _tc) = setup!();
+    let inv = String::from_str(&env, "inv-missing");
+    assert!(client.try_release(&inv, &String::from_str(&env, "x")).is_err());
+    assert!(client.try_refund(&inv).is_err());
+    assert!(client.try_get(&inv).is_err());
+}
+
+#[test]
+fn settled_escrow_cannot_move_again() {
+    let (env, client, buyer, seller, arbiter, token_addr, _t) = setup!();
+    let inv = String::from_str(&env, "inv-settled");
+    client.create(&inv, &buyer, &seller, &arbiter, &token_addr, &100);
+    client.refund(&inv);
+    assert!(client.try_refund(&inv).is_err());
+    assert!(client.try_release(&inv, &String::from_str(&env, "late")).is_err());
+}
